@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RDG GESTOR PRO - PAGAMENTO PIX</title>
+    <style>
+        :root {
+            --bg: #f8fafc; --card-bg: #ffffff; --text: #1e293b;
+            --border: #e2e8f0; --primary: #2563eb; --success: #16a34a;
+            --danger: #dc2626; --gray: #64748b; --warning: #f59e0b;
+        }
+        body.dark-mode {
+            --bg: #0f172a; --card-bg: #1e293b; --text: #f1f5f9;
+            --border: #334155; --gray: #94a3b8;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg); color: var(--text);
+            margin: 0; padding: 15px; transition: all 0.3s ease;
+        }
+        .container { max-width: 800px; margin: 0 auto; display: none; }
+        
+        #telaLogin {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg); z-index: 9999; display: flex;
+            align-items: center; justify-content: center; flex-direction: column;
+        }
+
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 15px; }
+        .card {
+            background: var(--card-bg); padding: 15px; border-radius: 12px;
+            text-align: center; border: 1px solid var(--border);
+        }
+        .card h3 { margin: 0; font-size: 0.7rem; text-transform: uppercase; color: var(--gray); }
+        .card p { margin: 5px 0 0; font-weight: bold; font-size: 1.1rem; }
+
+        .box {
+            background: var(--card-bg); padding: 15px; border-radius: 12px;
+            margin-bottom: 20px; border: 1px solid var(--border);
+        }
+        input, button {
+            width: 100%; padding: 12px; margin: 5px 0; border-radius: 8px;
+            border: 1px solid var(--border); box-sizing: border-box; font-size: 1rem;
+            background: var(--card-bg); color: var(--text);
+        }
+        button { background-color: var(--primary); color: white; border: none; font-weight: bold; cursor: pointer; }
+        .btn-sec { background-color: var(--gray); font-size: 0.85rem; color: white; }
+        .btn-zap { background-color: #25d366; width: auto; padding: 8px; border-radius: 5px; border:none; color:white; }
+        .btn-ok { background-color: var(--success); width: auto; padding: 8px; border-radius: 5px; border:none; color:white; }
+
+        .client-table { width: 100%; border-collapse: collapse; }
+        .client-table th, .client-table td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border); }
+        
+        @media (max-width: 600px) {
+            .client-table thead { display: none; }
+            .client-table tr { display: block; margin-bottom: 15px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--card-bg); }
+            .client-table td { display: block; text-align: right; position: relative; padding-left: 45%; border-bottom: 1px solid var(--border); min-height: 30px;}
+            .client-table td::before { content: attr(data-label); position: absolute; left: 10px; font-weight: bold; color: var(--primary); text-align: left; }
+            .client-table td:last-child { border-bottom: none; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+        }
+        
+        #modalEdicao {
+            display:none; position:fixed; top:0; left:0; width:100%; height:100%; 
+            background:rgba(0,0,0,0.8); z-index:1000; align-items:center; justify-content:center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="telaLogin">
+    <div class="box" style="width:90%; max-width:350px; text-align:center;">
+        <h2 style="margin-bottom:20px;">🔐 RDG GESTOR</h2>
+        <input type="text" id="userLogin" placeholder="Usuário">
+        <input type="password" id="passLogin" placeholder="Senha">
+        <button onclick="autenticar()" style="margin-top:10px;">Entrar</button>
+        <p id="erroLogin" style="color:var(--danger); font-size:0.8rem; display:none; margin-top:10px;">Acesso Negado!</p>
+    </div>
+</div>
+
+<div class="container" id="mainApp">
+    <header>
+        <h2 style="margin:0">RDG GESTOR PRO 🚀</h2>
+        <div style="display:flex; align-items:center; gap:10px;">
+            <button onclick="logout()" style="background:none; border:none; color:var(--danger); font-size:0.8rem; cursor:pointer; width:auto;">Sair</button>
+            <button id="btnDark" onclick="toggleDarkMode()" style="width:auto; background:none; border:none; font-size:1.5rem">🌙</button>
+        </div>
+    </header>
+
+    <div class="stats-grid">
+        <div class="card"><h3>Total Clientes</h3><p id="dash-total">0</p></div>
+        <div class="card"><h3>Receita Estimada</h3><p id="dash-mes">R$ 0,00</p></div>
+        <div class="card" style="border-bottom: 3px solid var(--danger)"><h3>Vencidos</h3><p id="num-vencidos">0</p></div>
+        <div class="card" style="border-bottom: 3px solid var(--success)"><h3>Ativos</h3><p id="num-pagos">0</p></div>
+    </div>
+
+    <div id="alertaAmanha" class="box" style="display:none; border: 2px solid var(--warning); background: rgba(245, 158, 11, 0.05);">
+        <h4 style="margin:0; color: var(--warning); font-size: 0.9rem;">⏳ VENCEM AMANHÃ (Lembrete Pix):</h4>
+        <div id="listaAmanha" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="box" style="margin-bottom: 20px; padding: 10px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.85rem; font-weight: bold;">
+            <span>Saúde Financeira</span>
+            <span id="porcentagem-pago">0% em dia</span>
+        </div>
+        <div style="width: 100%; height: 12px; background: var(--border); border-radius: 10px; overflow: hidden; display: flex;">
+            <div id="barra-pago" style="width: 0%; background: var(--success); transition: width 0.5s ease;"></div>
+            <div id="barra-vencido" style="width: 0%; background: var(--danger); transition: width 0.5s ease;"></div>
+        </div>
+    </div>
+
+    <button onclick="gerarFilaCobranca()" style="width: 100%; background: #059669; color: white; margin-bottom: 15px; padding: 15px; border-radius: 12px; border: none; font-weight: bold; cursor: pointer;">
+        📢 DISPARAR COBRANÇAS EM MASSA (Vencidos)
+    </button>
+
+    <div id="areaFila" style="display:none; background: var(--card-bg); border: 2px solid #059669; padding: 15px; border-radius: 12px; margin-bottom: 20px;">
+        <h4 style="margin-top:0">Fila de Cobrança: <span id="contagemFila">0</span> pendentes</h4>
+        <div id="listaFila" style="max-height: 200px; overflow-y: auto;"></div>
+    </div>
+
+    <div class="box">
+        <input type="text" id="nomeNovo" placeholder="Nome do Cliente">
+        <input type="text" id="telNovo" placeholder="WhatsApp (DDD + Número)" oninput="mascaraTelefone(this)" maxlength="15">
+        <div style="display: flex; gap: 10px;">
+            <input type="number" id="valorNovo" placeholder="Valor R$" style="flex: 1;"><input type="date" id="vencNovo" style="flex: 1;">
+        </div>
+        <input type="text" id="obsNovo" placeholder="Observações">
+        <button onclick="adicionarCliente()">Cadastrar Cliente</button>
+    </div>
+
+    <input type="text" id="inputBusca" onkeyup="filtrarClientes()" placeholder="🔍 Pesquisar por nome...">
+
+    <div class="box" style="padding: 10px; overflow-x: auto;">
+        <table class="client-table">
+            <thead>
+                <tr><th>Cliente</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="listaCorpo"></tbody>
+        </table>
+    </div>
+
+    <div class="box" style="border-top: 4px solid var(--success);">
+        <h3 style="margin-top:0">💰 Extrato Mensal</h3>
+        <div id="listaExtrato" style="max-height: 200px; overflow-y: auto; font-size: 0.9rem;"></div>
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-weight: bold; display: flex; justify-content: space-between;">
+            <span>Total Recebido:</span>
+            <span id="totalRecebidoDinheiro" style="color: var(--success);">R$ 0,00</span>
+        </div>
+        <button onclick="limparHistorico()" style="margin-top: 10px; background: none; border: 1px solid var(--danger); color: var(--danger); font-size: 0.7rem; width: auto; padding: 4px 8px; cursor: pointer;">
+            🗑️ Limpar Mês
+        </button>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-bottom: 30px;">
+        <button class="btn-sec" onclick="exportarBackup()" style="flex:1">📥 Salvar Backup</button>
+        <label class="btn-sec" style="padding:12px; border-radius:8px; flex:1; text-align:center; cursor:pointer;">
+            📤 Importar Backup <input type="file" id="importarFile" style="display:none" onchange="importarBackup(this)">
+        </label>
+    </div>
+</div>
+
+<div id="modalEdicao">
+    <div class="box" style="width:90%; max-width:400px;">
+        <h3>Editar Dados</h3>
+        <input type="hidden" id="editIndex">
+        <input type="text" id="editNome" placeholder="Nome">
+        <input type="text" id="editTel" placeholder="WhatsApp" oninput="mascaraTelefone(this)" maxlength="15">
+        <div style="display: flex; gap: 10px;">
+            <input type="number" id="editValor" style="flex: 1;"><input type="date" id="editVenc" style="flex: 1;">
+        </div>
+        <input type="text" id="editObs" placeholder="Obs">
+        <div style="display:flex; gap:10px; margin-top:15px;">
+            <button onclick="salvarEdicao()" style="background:var(--primary); flex: 2;">Confirmar</button>
+            <button onclick="fecharModal()" style="background:var(--gray); flex: 1;">Voltar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const USUARIO_MESTRE = "admin";
+    const SENHA_MESTRE = "Rdg633";
+    const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    // --- SUA NOVA MENSAGEM PADRÃO ---
+    function formatarMensagemPix(nome, valor) {
+        return encodeURIComponent(`Olá ${nome}, *SUA CONTA EXPIRA EM BREVE!*\n\nPara evitar bloqueio, realize o pagamento abaixo:\n\n🔗 *INFORMAÇÕES DE PAGAMENTO VIA PIX*💰📲\n👉🏽 CHAVE PIX: *8298888-2623*\n👉🏽 NOME: *RODRIGO DUARTE DOS SANTOS.*\n\nVALOR: *${brl.format(valor)}*\n\nApós o pagamento, envie o comprovante ✅`);
+    }
+
+    function autenticar() {
+        if (document.getElementById('userLogin').value === USUARIO_MESTRE && 
+            document.getElementById('passLogin').value === SENHA_MESTRE) {
+            sessionStorage.setItem('rdg_logado', 'true');
+            verificarAcesso();
+        } else {
+            document.getElementById('erroLogin').style.display = 'block';
+        }
+    }
+
+    function verificarAcesso() {
+        if (sessionStorage.getItem('rdg_logado') === 'true') {
+            document.getElementById('telaLogin').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'block';
+            carregarClientes(); carregarExtrato(); verificarVencimentosAmanha();
+        }
+    }
+
+    function logout() { sessionStorage.removeItem('rdg_logado'); location.reload(); }
+
+    function carregarClientes() {
+        const lista = JSON.parse(localStorage.getItem('meusClientes') || "[]");
+        const tabela = document.getElementById('listaCorpo');
+        const hoje = new Date(); hoje.setHours(0,0,0,0);
+        
+        tabela.innerHTML = "";
+        let vencidos = 0, ativos = 0, receitaAtiva = 0;
+
+        lista.forEach((c, i) => {
+            const dataVenc = new Date(c.vencimento + 'T00:00:00');
+            const diffDias = Math.ceil((dataVenc - hoje) / (1000 * 60 * 60 * 24));
+            const vNum = parseFloat(c.valor || 0);
+
+            let sTexto = "Ativo", sCor = "var(--success)";
+            if (diffDias < 0) { sTexto = "Vencido"; sCor = "var(--danger)"; vencidos++; }
+            else if (diffDias <= 3) { sTexto = `Vence em ${diffDias}d`; sCor = "var(--warning)"; ativos++; receitaAtiva += vNum; }
+            else { ativos++; receitaAtiva += vNum; }
+
+            tabela.innerHTML += `<tr>
+                <td data-label="Cliente"><strong>${c.nome}</strong><br><small style="color:var(--gray)">${c.obs || ''}</small></td>
+                <td data-label="Valor">${brl.format(vNum)}</td>
+                <td data-label="Vencimento">${c.vencimento.split('-').reverse().join('/')}</td>
+                <td data-label="Status" style="color:${sCor}; font-weight:bold">${sTexto}</td>
+                <td data-label="Ações">
+                    <button class="btn-zap" onclick="cobrar('${c.nome}','${c.telefone}',${vNum})">📲</button>
+                    <button class="btn-ok" onclick="renovar(${i})">✅</button>
+                    <button onclick="abrirModal(${i})" style="background:#3b82f6; color:white; border:none; padding:8px; border-radius:5px;">📝</button>
+                    <button onclick="remover(${i})" style="background:none; border:none; font-size:1.2rem;">🗑️</button>
+                </td>
+            </tr>`;
+        });
+
+        document.getElementById('dash-total').innerText = lista.length;
+        document.getElementById('dash-mes').innerText = brl.format(receitaAtiva);
+        document.getElementById('num-vencidos').innerText = vencidos;
+        document.getElementById('num-pagos').innerText = ativos;
+
+        if (lista.length > 0) {
+            const pAtivo = (ativos / lista.length) * 100;
+            document.getElementById('barra-pago').style.width = pAtivo + "%";
+            document.getElementById('barra-vencido').style.width = (100 - pAtivo) + "%";
+            document.getElementById('porcentagem-pago').innerText = Math.round(pAtivo) + "% em dia";
+        }
+    }
+
+    function verificarVencimentosAmanha() {
+        const lista = JSON.parse(localStorage.getItem('meusClientes') || "[]");
+        const container = document.getElementById('alertaAmanha');
+        const listaDiv = document.getElementById('listaAmanha');
+        
+        const amanha = new Date();
+        amanha.setDate(amanha.getDate() + 1);
+        const amanhaString = amanha.toISOString().split('T')[0];
+
+        const clientesAmanha = lista.filter(c => c.vencimento === amanhaString);
+
+        if (clientesAmanha.length > 0) {
+            container.style.display = "block";
+            listaDiv.innerHTML = "";
+            clientesAmanha.forEach(c => {
+                const tel = c.telefone.replace(/\D/g, "");
+                const msg = formatarMensagemPix(c.nome, c.valor);
+                listaDiv.innerHTML += `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; background:var(--card-bg); padding:8px; border-radius:8px;">
+                        <span style="font-size:0.8rem;">${c.nome}</span>
+                        <a href="https://api.whatsapp.com/send?phone=55${tel}&text=${msg}" target="_blank" onclick="this.style.opacity='0.4'" style="background:var(--warning); color:white; padding:4px 8px; border-radius:5px; text-decoration:none; font-size:0.7rem; font-weight:bold;">Lembrar Pix</a>
+                    </div>`;
+            });
+        } else { container.style.display = "none"; }
+    }
+
+    function carregarExtrato() {
+        const historico = JSON.parse(localStorage.getItem('historicoPagamentos') || "[]");
+        const container = document.getElementById('listaExtrato');
+        const hoje = new Date(); let soma = 0; container.innerHTML = "";
+
+        [...historico].reverse().forEach(p => {
+            const dataP = new Date(p.data);
+            if(dataP.getMonth() === hoje.getMonth() && dataP.getFullYear() === hoje.getFullYear()) {
+                soma += parseFloat(p.valor);
+                container.innerHTML += `<div style="display:flex; justify-content:space-between; margin-bottom:5px; background:rgba(0,0,0,0.02); padding:5px; border-radius:5px;">
+                    <span>${p.nome} <small>(${dataP.toLocaleDateString()})</small></span>
+                    <span style="color:var(--success); font-weight:bold">+ ${brl.format(p.valor)}</span>
+                </div>`;
+            }
+        });
+        document.getElementById('totalRecebidoDinheiro').innerText = brl.format(soma);
+    }
+
+    function mascaraTelefone(input) {
+        let v = input.value.replace(/\D/g, "");
+        if (v.length > 11) v = v.slice(0, 11);
+        if (v.length > 2) v = "(" + v.substring(0, 2) + ") " + v.substring(2);
+        if (v.length > 9) v = v.substring(0, 10) + "-" + v.substring(10);
+        input.value = v;
+    }
+
+    function adicionarCliente() {
+        const n = document.getElementById('nomeNovo').value, t = document.getElementById('telNovo').value, 
+              v = document.getElementById('valorNovo').value, d = document.getElementById('vencNovo').value, o = document.getElementById('obsNovo').value;
+        if (!n || !d || !v) return alert("Preencha Nome, Valor e Data!");
+        const lista = JSON.parse(localStorage.getItem('meusClientes') || "[]");
+        lista.push({ nome: n, telefone: t, valor: v, vencimento: d, obs: o });
+        localStorage.setItem('meusClientes', JSON.stringify(lista));
+        location.reload();
+    }
+
+    function renovar(i) {
+        if(!confirm("Deseja confirmar o pagamento?")) return;
+        const lista = JSON.parse(localStorage.getItem('meusClientes'));
+        const historico = JSON.parse(localStorage.getItem('historicoPagamentos') || "[]");
+        historico.push({ nome: lista[i].nome, valor: lista[i].valor, data: new Date().toISOString() });
+        localStorage.setItem('historicoPagamentos', JSON.stringify(historico));
+
+        let d = new Date(lista[i].vencimento + 'T00:00:00'); d.setMonth(d.getMonth() + 1);
+        lista[i].vencimento = d.toISOString().split('T')[0];
+        localStorage.setItem('meusClientes', JSON.stringify(lista));
+        carregarClientes(); carregarExtrato(); verificarVencimentosAmanha();
+    }
+
+    function cobrar(n, t, v) { 
+        const tel = t.replace(/\D/g, "");
+        const msg = formatarMensagemPix(n, v);
+        window.open(`https://api.whatsapp.com/send?phone=55${tel}&text=${msg}`);
+    }
+
+    function gerarFilaCobranca() {
+        const lista = JSON.parse(localStorage.getItem('meusClientes') || "[]");
+        const hoje = new Date(); hoje.setHours(0,0,0,0);
+        const vencidos = lista.filter(c => new Date(c.vencimento + 'T00:00:00') < hoje);
+        if (vencidos.length === 0) return alert("Nenhum cliente vencido.");
+        document.getElementById('areaFila').style.display = "block";
+        document.getElementById('contagemFila').innerText = vencidos.length;
+        const lf = document.getElementById('listaFila'); lf.innerHTML = "";
+        vencidos.forEach(c => {
+            const msg = formatarMensagemPix(c.nome, c.valor);
+            lf.innerHTML += `<div style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid var(--border);">
+                <span>${c.nome}</span>
+                <a href="https://api.whatsapp.com/send?phone=55${c.telefone.replace(/\D/g,'')}&text=${msg}" target="_blank" onclick="this.parentElement.style.opacity='0.3'" style="background:#25d366; color:white; padding:5px 10px; border-radius:20px; text-decoration:none; font-size:0.8rem;">Enviar Pix</a>
+            </div>`;
+        });
+    }
+
+    function abrirModal(i) {
+        const l = JSON.parse(localStorage.getItem('meusClientes'))[i];
+        document.getElementById('editIndex').value = i;
+        document.getElementById('editNome').value = l.nome; document.getElementById('editTel').value = l.telefone;
+        document.getElementById('editValor').value = l.valor; document.getElementById('editVenc').value = l.vencimento;
+        document.getElementById('editObs').value = l.obs || "";
+        document.getElementById('modalEdicao').style.display = 'flex';
+    }
+    function fecharModal() { document.getElementById('modalEdicao').style.display = 'none'; }
+    function salvarEdicao() {
+        const i = document.getElementById('editIndex').value, l = JSON.parse(localStorage.getItem('meusClientes'));
+        l[i] = { nome: document.getElementById('editNome').value, telefone: document.getElementById('editTel').value, 
+                 valor: document.getElementById('editValor').value, vencimento: document.getElementById('editVenc').value, obs: document.getElementById('editObs').value };
+        localStorage.setItem('meusClientes', JSON.stringify(l));
+        fecharModal(); carregarClientes(); verificarVencimentosAmanha();
+    }
+
+    function filtrarClientes() {
+        const termo = document.getElementById('inputBusca').value.toLowerCase();
+        document.querySelectorAll('#listaCorpo tr').forEach(r => {
+            r.style.display = r.querySelector('td[data-label="Cliente"]').innerText.toLowerCase().includes(termo) ? "" : "none";
+        });
+    }
+
+    function limparHistorico() { if(confirm("Deseja zerar o extrato deste mês?")) { localStorage.removeItem('historicoPagamentos'); carregarExtrato(); } }
+    function remover(i) { if(confirm("Excluir cliente?")) { const l = JSON.parse(localStorage.getItem('meusClientes')); l.splice(i,1); localStorage.setItem('meusClientes', JSON.stringify(l)); carregarClientes(); } }
+    function toggleDarkMode() { document.body.classList.toggle('dark-mode'); localStorage.setItem('tema', document.body.classList.contains('dark-mode') ? 'dark' : 'light'); }
+    function exportarBackup() { const blob = new Blob([localStorage.getItem('meusClientes')], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `backup_rdg.json`; a.click(); }
+    function importarBackup(input) { const reader = new FileReader(); reader.onload = e => { localStorage.setItem('meusClientes', e.target.result); carregarClientes(); }; reader.readAsText(input.files[0]); }
+    
+    window.onload = () => { 
+        if(localStorage.getItem('tema')==='dark') document.body.classList.add('dark-mode'); 
+        verificarAcesso();
+    };
+</script>
+</body>
+</html>
